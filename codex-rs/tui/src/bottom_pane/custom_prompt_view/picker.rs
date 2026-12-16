@@ -78,7 +78,15 @@ impl CustomPromptView {
         self.picker_header().render(areas.header, buf);
         if !areas.input.is_empty() {
             let mut state = self.textarea_state.borrow_mut();
-            StatefulWidgetRef::render_ref(&(&self.textarea), areas.input, buf, &mut state);
+            match self.mask_char {
+                Some(mask_char) => {
+                    self.textarea
+                        .render_ref_masked(areas.input, buf, &mut state, mask_char)
+                }
+                None => {
+                    StatefulWidgetRef::render_ref(&(&self.textarea), areas.input, buf, &mut state)
+                }
+            }
             if self.textarea.text().is_empty() {
                 Paragraph::new(self.placeholder.as_str().dim()).render(areas.input, buf);
             }

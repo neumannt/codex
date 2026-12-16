@@ -4382,6 +4382,7 @@ impl Session {
                 &self.services,
             )
             .await;
+            extension_data.insert(crate::StepNetworkProxy(turn_context.network.clone()));
             extension_data.insert(match &search {
                 Some(crate::model_search::ModelSearch::Native { mode, .. }) => *mode,
                 _ => turn_context.config.web_search_mode.value(),

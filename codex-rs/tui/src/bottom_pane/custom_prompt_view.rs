@@ -52,6 +52,8 @@ pub(crate) struct CustomPromptView {
     submit_label: &'static str,
     preserve_whitespace: bool,
     dismiss_after_child_accept: bool,
+    /// Render every character as this glyph (for secrets such as API keys).
+    mask_char: Option<char>,
 
     // UI state
     textarea: TextArea,
@@ -84,6 +86,7 @@ impl CustomPromptView {
             submit_label: "submit",
             preserve_whitespace: false,
             dismiss_after_child_accept: false,
+            mask_char: None,
             textarea,
             textarea_state: RefCell::new(TextAreaState::default()),
             paste_burst: PasteBurst::default(),
@@ -103,6 +106,12 @@ impl CustomPromptView {
     /// Submit the editor contents without trimming their surrounding whitespace.
     pub(crate) fn preserve_whitespace(mut self) -> Self {
         self.preserve_whitespace = true;
+        self
+    }
+
+    /// Hide the typed text, e.g. for API keys.
+    pub(crate) fn masked(mut self) -> Self {
+        self.mask_char = Some('*');
         self
     }
 

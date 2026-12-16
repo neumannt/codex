@@ -586,6 +586,9 @@ impl ChatWidget {
             SlashCommand::Theme => {
                 self.open_theme_picker();
             }
+            SlashCommand::Websearch => {
+                self.open_web_search_settings();
+            }
             SlashCommand::Pets => {
                 self.open_pets_picker();
             }
@@ -1361,6 +1364,7 @@ impl ChatWidget {
             | SlashCommand::Statusline
             | SlashCommand::Config
             | SlashCommand::Theme
+            | SlashCommand::Websearch
             | SlashCommand::Tui
             | SlashCommand::Pets => QueueDrain::Stop,
         }

@@ -81,6 +81,7 @@ members = [
     "ext/queue",
     "ext/skills",
     "ext/web-search",
+    "ext/web-tools",
     "external-agent-migration",
     "keyring-store",
     "file-search",
@@ -271,6 +272,7 @@ codex-mermaid = { path = "mermaid" }
 codex-message-history = { path = "message-history" }
 codex-memories-extension = { path = "ext/memories" }
 codex-web-search-extension = { path = "ext/web-search" }
+codex-web-tools-extension = { path = "ext/web-tools" }
 codex-memories-read = { path = "memories/read" }
 codex-memories-write = { path = "memories/write" }
 codex-mcp = { path = "codex-mcp" }
@@ -393,6 +395,7 @@ diffy = "0.4.2"
 dirs = "6"
 divan = "0.1.21"
 dns-lookup = "3.0.1"
+dom_smoothie = "=0.20.0"
 dotenvy = "0.15.7"
 dunce = "1.0.4"
 ed25519-dalek = { version = "2.2.0", features = ["pkcs8"] }

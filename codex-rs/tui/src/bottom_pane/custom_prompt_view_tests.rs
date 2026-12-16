@@ -355,6 +355,30 @@ fn background_prefill_preserves_replace_backspace_recovery() {
     );
 }
 
+#[test]
+fn masked_prompt_hides_the_secret_but_submits_it() {
+    let (view, submitted_rx) = custom_prompt_view();
+    let mut view = view.masked();
+    view.handle_paste("sk-secret-key".to_string());
+    let area = Rect::new(
+        /*x*/ 0, /*y*/ 0, /*width*/ 60, /*height*/ 8,
+    );
+    let mut buf = Buffer::empty(area);
+    view.render(area, &mut buf);
+    let screen = (0..area.height)
+        .map(|y| {
+            (0..area.width)
+                .map(|x| buf[(x, y)].symbol())
+                .collect::<String>()
+        })
+        .collect::<Vec<_>>()
+        .join("\n");
+    assert!(!screen.contains("secret"), "{screen}");
+    assert!(screen.contains("*************"), "{screen}");
+    view.handle_key_event(KeyEvent::from(KeyCode::Enter));
+    assert_eq!(submitted_rx.try_recv().as_deref(), Ok("sk-secret-key"));
+}
+
 fn custom_prompt_view() -> (CustomPromptView, Receiver<String>) {
     let (submitted, submitted_rx) = std::sync::mpsc::channel();
     let view = CustomPromptView::new(

@@ -27,7 +27,7 @@ cortecs/install.sh --protect-secrets   # writes /etc/codex/requirements.toml (ne
 ```
 
 This adds a `deny_read` list (SSH and GPG keys, cloud and Kubernetes credentials, `gh`,
-Docker and package-registry tokens, browser profiles, Codex API keys) to the system-wide
+Docker and package-registry tokens, browser profiles, Codex and web search API keys) to the system-wide
 Codex requirements. Sandboxed commands cannot read these paths in any permission mode, and
 commands you approve to run with more permissions stay sandboxed for these paths too. Only
 full access (no sandbox) ignores the list. It applies to all users and to any upstream Codex
@@ -50,6 +50,41 @@ export CORTECS_API_KEY=...                                 # takes precedence ov
 ```
 
 Run a one-shot task without the TUI with `cortecs-codex exec "…"`.
+
+## Web search and page fetching
+
+The model gets two tools that run inside the harness (not in the sandbox):
+
+- **`web_fetch`** fetches a page and returns its main content as Markdown, in parts for
+  long pages. It needs no setup. If a Chromium-based browser is installed (`chromium`,
+  `google-chrome`, …; set `CODEX_CHROMIUM` to choose one), it can also render pages that
+  need JavaScript. PDFs and other files are left to the shell (`curl`).
+- **`web_search`** queries [Brave Search](https://api-dashboard.search.brave.com) (free
+  tier available) or [Kagi](https://kagi.com/settings?p=api) with your own API key. It
+  is offered only once a key is configured:
+
+```sh
+cortecs-codex login --web-search brave        # or kagi; hidden input, checks the key
+cortecs-codex logout --web-search brave       # remove it again
+cortecs-codex login status                    # shows the web search backend
+export BRAVE_API_KEY=...                      # or KAGI_API_KEY; takes precedence
+```
+
+In the TUI, `/websearch` does the same (enter, switch or remove keys). Keys are stored in
+`~/.cortecs-codex/web_search.json` (mode 0600), which `install.sh --protect-secrets` hides
+from the sandbox. Changes apply from the next turn, without a restart.
+
+Both tools are available only when sandboxed commands have network access, and
+`web_search = "disabled"` in `config.toml` turns both off. All `web_fetch` traffic,
+including everything the headless browser loads, goes through a checking proxy. If a
+network policy (the managed network proxy) is configured, that is the proxy
+sandboxed commands use, so its allowed and denied domains and approvals apply to
+`web_fetch` too. Otherwise a private proxy is started that allows every domain but
+refuses `localhost` and private or link-local addresses, checked after name resolution
+and on every redirect. `web_fetch` therefore cannot reach services on your machine or
+network; use the shell for those. Rendering is unavailable when the managed proxy
+inspects HTTPS. Search queries go to the chosen search provider, and fetched pages see
+your IP address.
 
 ## Browser GUI (experimental)
 
@@ -116,6 +151,7 @@ models without tool calling, can still be selected by name.
 | Sandbox network | Sandboxed commands have network access by default (upstream blocks it), so commands like `npm install` don't need to leave the sandbox. Set `[sandbox_workspace_write] network_access = false` to turn it off. Custom `[permissions]` profiles keep their own `network` setting. |
 | Model picker | Enter in `/model` applies to the current session only; `d` saves the choice as the default. Upstream saves on Enter and uses `s` for session-only. |
 | Hosted tools | OpenAI-hosted `web_search` and image generation are not offered (cortecs does not provide them), and the bundled OpenAI-specific skills (`imagegen`, `openai-docs`) are removed. |
+| Web tools | Harness-side `web_fetch` (page → Markdown, optional headless-Chromium rendering) and `web_search` (Brave or Kagi with your own key; `/websearch`, `login --web-search`), from the new `codex-rs/ext/web-tools` crate. Only offered with the cortecs provider; other providers keep the hosted `web_search`. |
 | Privacy | No Statsig metrics, no analytics events, no announcement/update checks against GitHub/npm, no curated plugin sync from GitHub/chatgpt.com, `/feedback` uploads disabled. Codex turn metadata (workspace paths, git state, installation id) is not sent to cortecs. |
 | Paths & name | Command `cortecs-codex`, config in `~/.cortecs-codex` (override with `CODEX_HOME`), so it can coexist with a stock Codex install. Project-level `.codex/` and `AGENTS.md` files work as usual. |
 | Daemon | The background app-server daemon is off by default; the app server runs in-process. |

@@ -15,11 +15,13 @@ use codex_cli::read_access_token_from_stdin;
 use codex_cli::read_api_key_from_stdin;
 use codex_cli::read_cortecs_api_key;
 use codex_cli::run_login_status;
+use codex_cli::run_login_web_search;
 use codex_cli::run_login_with_access_token;
 use codex_cli::run_login_with_api_key;
 use codex_cli::run_login_with_browser;
 use codex_cli::run_login_with_device_code;
 use codex_cli::run_logout;
+use codex_cli::run_logout_web_search;
 use codex_cloud_tasks::Cli as CloudTasksCli;
 use codex_exec::Cli as ExecCli;
 use codex_exec::Command as ExecCommand;
@@ -551,6 +553,23 @@ struct LoginCommand {
     #[arg(long = "chatgpt", hide = true)]
     chatgpt: bool,
 
+    /// Save an API key for the web_search tool instead of logging in to cortecs.ai.
+    #[arg(
+        long = "web-search",
+        value_name = "BACKEND",
+        value_parser = ["brave", "kagi"],
+        conflicts_with_all = [
+            "with_api_key",
+            "with_access_token",
+            "api_key",
+            "use_device_code",
+            "chatgpt",
+            "issuer_base_url",
+            "client_id",
+        ]
+    )]
+    web_search: Option<String>,
+
     /// EXPERIMENTAL: Use custom OAuth issuer base URL (advanced)
     /// Override the OAuth issuer base URL (advanced)
     #[arg(long = "experimental_issuer", value_name = "URL", hide = true)]
@@ -574,6 +593,10 @@ enum LoginSubcommand {
 struct LogoutCommand {
     #[clap(skip)]
     config_overrides: CliConfigOverrides,
+
+    /// Remove the stored web_search API key instead of logging out of cortecs.ai.
+    #[arg(long = "web-search", value_name = "BACKEND", value_parser = ["brave", "kagi"])]
+    web_search: Option<String>,
 }
 
 #[derive(Debug, Parser)]
@@ -1658,10 +1681,22 @@ async fn dispatch_cli(
             );
             match login_cli.action {
                 Some(LoginSubcommand::Status) => {
+                    if login_cli.web_search.is_some() {
+                        eprintln!(
+                            "`login status` shows the web search setting; drop --web-search."
+                        );
+                        std::process::exit(2);
+                    }
                     run_login_status(login_cli.config_overrides).await;
                 }
                 None => {
-                    if login_cli.with_api_key && login_cli.with_access_token {
+                    if let Some(backend) = login_cli.web_search.as_deref() {
+                        run_login_web_search(
+                            login_cli.config_overrides,
+                            parse_search_backend(backend),
+                        )
+                        .await;
+                    } else if login_cli.with_api_key && login_cli.with_access_token {
                         eprintln!(
                             "Choose one login credential source: --with-api-key or --with-access-token."
                         );
@@ -1704,7 +1739,16 @@ async fn dispatch_cli(
                 &mut logout_cli.config_overrides,
                 root_config_overrides.clone(),
             );
-            run_logout(logout_cli.config_overrides).await;
+            match logout_cli.web_search.as_deref() {
+                Some(backend) => {
+                    run_logout_web_search(
+                        logout_cli.config_overrides,
+                        parse_search_backend(backend),
+                    )
+                    .await
+                }
+                None => run_logout(logout_cli.config_overrides).await,
+            }
         }
         Some(Subcommand::Completion(completion_cli)) => {
             reject_remote_mode_for_subcommand(
@@ -2275,6 +2319,13 @@ fn prepend_config_flags(
     cli_config_overrides: CliConfigOverrides,
 ) {
     subcommand_config_overrides.prepend_root_overrides(cli_config_overrides);
+}
+
+fn parse_search_backend(value: &str) -> codex_web_tools_extension::credentials::SearchBackend {
+    value.parse().unwrap_or_else(|err: String| {
+        eprintln!("{err}");
+        std::process::exit(2);
+    })
 }
 
 fn reject_remote_mode_for_subcommand(

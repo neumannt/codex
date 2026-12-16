@@ -550,6 +550,7 @@ fn parent_owned_command_is_allowed(command: SlashCommand, args: &str) -> bool {
                 | SlashCommand::Ide
                 | SlashCommand::DebugConfig
                 | SlashCommand::Theme
+                | SlashCommand::Websearch
                 | SlashCommand::Pets
                 | SlashCommand::Ps
                 | SlashCommand::Stop

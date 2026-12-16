@@ -34,7 +34,8 @@ impl ChatWidget {
                 | SlashCommand::Config
                 | SlashCommand::Title
                 | SlashCommand::Statusline
-                | SlashCommand::Theme,
+                | SlashCommand::Theme
+                | SlashCommand::Websearch,
             ) => false,
             InputResult::Command(_)
             | InputResult::ServiceTierCommand(_)

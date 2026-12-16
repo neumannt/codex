@@ -46,6 +46,7 @@ deny_read = [
   "~/.pypirc", "~/.cargo/credentials.toml",
   "~/.mozilla", "~/.config/google-chrome", "~/.config/chromium",
   "~/.cortecs-codex/auth.json", "~/.codex/auth.json",
+  "~/.cortecs-codex/web_search.json", "~/.codex/web_search.json",
 ]
 $end_marker
 BLOCK

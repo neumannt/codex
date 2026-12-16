@@ -357,6 +357,8 @@ pub(crate) enum AppEvent {
         notice: crate::security_setup::Notice,
     },
     OpenDaemonMenu,
+    /// Open the masked API-key prompt of `/websearch` for this backend.
+    OpenWebSearchKeyPrompt(codex_web_tools_extension::credentials::SearchBackend),
     ConfirmDaemonRestart,
     RunDaemonRestart,
     ConfirmDaemonUpdate(crate::update_action::DaemonUpdateSource),

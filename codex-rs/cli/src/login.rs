@@ -27,6 +27,9 @@ use codex_protocol::auth::AuthMode;
 use codex_protocol::config_types::ForcedLoginMethod;
 use codex_rmcp_client::EnterpriseOAuthCredentialGuard;
 use codex_utils_cli::CliConfigOverrides;
+use codex_web_tools_extension::credentials as web_search_credentials;
+use codex_web_tools_extension::credentials::KeySource;
+use codex_web_tools_extension::credentials::SearchBackend;
 use std::fs::OpenOptions;
 use std::io::IsTerminal;
 use std::io::Read;
@@ -344,7 +347,12 @@ pub fn read_cortecs_api_key() -> String {
         return read_api_key_from_stdin();
     }
     eprintln!("Create an API key in the cortecs.ai console (https://cortecs.ai).");
-    eprint!("Paste your cortecs.ai API key (input hidden): ");
+    prompt_secret("Paste your cortecs.ai API key (input hidden): ")
+}
+
+/// Prompts for a secret on the terminal without echoing it; exits if none is given.
+fn prompt_secret(prompt: &str) -> String {
+    eprint!("{prompt}");
     let line = match read_line_without_echo() {
         Ok(line) => line,
         Err(err) => {
@@ -358,6 +366,97 @@ pub fn read_cortecs_api_key() -> String {
         std::process::exit(1);
     }
     api_key
+}
+
+/// `login --web-search <backend>`: ask for a search API key, check it, and store it.
+pub async fn run_login_web_search(
+    cli_config_overrides: CliConfigOverrides,
+    backend: SearchBackend,
+) -> ! {
+    let config = load_config_or_exit(cli_config_overrides).await;
+    let api_key = if std::io::stdin().is_terminal() {
+        eprintln!(
+            "The web_search tool uses your own {} API key. Create one at {}",
+            backend.display_name(),
+            backend.key_url()
+        );
+        prompt_secret(&format!(
+            "Paste your {} API key (input hidden): ",
+            backend.display_name()
+        ))
+    } else {
+        read_stdin_secret(
+            "",
+            "Reading API key from stdin...",
+            "No API key provided via stdin.",
+        )
+    };
+    eprintln!("Checking the key with a test search...");
+    if let Err(err) = codex_web_tools_extension::verify_api_key(backend, &api_key).await {
+        eprintln!("The key was not saved: {err}");
+        std::process::exit(1);
+    }
+    if let Err(err) = web_search_credentials::save_api_key(&config.codex_home, backend, &api_key) {
+        eprintln!("Error saving the API key: {err}");
+        std::process::exit(1);
+    }
+    eprintln!(
+        "{} API key saved to {}. The web_search tool is available in new turns.",
+        backend.display_name(),
+        web_search_credentials::credentials_path(&config.codex_home).display()
+    );
+    warn_about_env_override(backend);
+    std::process::exit(0);
+}
+
+/// `logout --web-search <backend>`: remove a stored search API key.
+pub async fn run_logout_web_search(
+    cli_config_overrides: CliConfigOverrides,
+    backend: SearchBackend,
+) -> ! {
+    let config = load_config_or_exit(cli_config_overrides).await;
+    match web_search_credentials::remove_api_key(&config.codex_home, backend) {
+        Ok(true) => eprintln!("Removed the stored {} API key.", backend.display_name()),
+        Ok(false) => eprintln!("No {} API key was stored.", backend.display_name()),
+        Err(err) => {
+            eprintln!("Error removing the API key: {err}");
+            std::process::exit(1);
+        }
+    }
+    if std::env::var_os(backend.env_var()).is_some() {
+        eprintln!(
+            "Note: {} is set in the environment, so web_search keeps using that key.",
+            backend.env_var()
+        );
+    }
+    std::process::exit(0);
+}
+
+fn warn_about_env_override(backend: SearchBackend) {
+    if std::env::var_os(backend.env_var()).is_some_and(|value| !value.is_empty()) {
+        eprintln!(
+            "Note: {} is set in the environment and takes precedence over the saved key.",
+            backend.env_var()
+        );
+    }
+}
+
+fn web_search_status_line(config: &Config) -> String {
+    match web_search_credentials::resolve(&config.codex_home) {
+        Some(resolved) => format!(
+            "Web search: {} (key from {})",
+            resolved.backend.display_name(),
+            match resolved.source {
+                KeySource::Environment => resolved.backend.env_var().to_string(),
+                KeySource::File => web_search_credentials::credentials_path(&config.codex_home)
+                    .display()
+                    .to_string(),
+            }
+        ),
+        None => {
+            "Web search: not configured (run `cortecs-codex login --web-search brave`)".to_string()
+        }
+    }
 }
 
 #[cfg(unix)]
@@ -544,6 +643,9 @@ pub async fn run_login_with_device_code_fallback_to_browser(
 
 pub async fn run_login_status(cli_config_overrides: CliConfigOverrides) -> ! {
     let config = load_config_or_exit(cli_config_overrides).await;
+    if config.model_provider.is_cortecs() {
+        eprintln!("{}", web_search_status_line(&config));
+    }
 
     if is_workload_identity_selected() {
         match AuthManager::shared_from_config(&config, /*enable_codex_api_key_env*/ false).await {
